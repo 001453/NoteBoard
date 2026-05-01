@@ -1,10 +1,20 @@
 import { createClient } from '@supabase/supabase-js';
 
-const url  = process.env.REACT_APP_SUPABASE_URL;
-const key  = process.env.REACT_APP_SUPABASE_ANON_KEY;
-
-if (!url || !key) {
-  console.error('⚠️  Supabase env vars eksik! .env dosyanı kontrol et.');
+function envTrim(name) {
+  const v = process.env[name];
+  return typeof v === 'string' ? v.trim() : '';
 }
 
-export const supabase = createClient(url, key);
+const url = envTrim('REACT_APP_SUPABASE_URL');
+const key = envTrim('REACT_APP_SUPABASE_ANON_KEY');
+
+/** Build sırasında env yoksa createClient(undefined) çökerek boş sayfa oluşturur; önce bunu kontrol ederiz */
+export const supabaseConfigured = Boolean(url && key);
+
+if (!supabaseConfigured) {
+  console.error(
+    '[NoteBoard] REACT_APP_SUPABASE_URL ve REACT_APP_SUPABASE_ANON_KEY tanımlı değil. Netlify\'da iki değişkeni ekleyip "Trigger deploy" (tercihen clear cache) çalıştırın.'
+  );
+}
+
+export const supabase = supabaseConfigured ? createClient(url, key) : null;

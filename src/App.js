@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { supabase } from './supabase';
+import { supabase, supabaseConfigured } from './supabase';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 const CATEGORIES = ['Genel', 'Proje', 'Fikir', 'Önemli', 'Arşiv'];
@@ -485,6 +485,7 @@ export default function App() {
 
   // ── Fetch all notes ─────────────────────────────────────────────────────────
   const fetchNotes = useCallback(async()=>{
+    if(!supabase){ setStatus('error'); return; }
     setStatus('loading');
     const {data,error} = await supabase.from('notes').select('*').order('pinned',{ascending:false}).order('created_at',{ascending:false});
     if(error){ setStatus('error'); return; }
@@ -497,7 +498,7 @@ export default function App() {
 
   // ── Realtime subscription ───────────────────────────────────────────────────
   useEffect(()=>{
-    if(!user) return;
+    if(!supabaseConfigured||!supabase||!user) return;
     const channel = supabase
       .channel('notes_realtime')
       .on('postgres_changes',{event:'*',schema:'public',table:'notes'}, ()=>fetchNotes())
@@ -507,6 +508,7 @@ export default function App() {
 
   // ── Save (insert or update) ─────────────────────────────────────────────────
   const handleSave = async({title,content,category,color,links})=>{
+    if(!supabase)return;
     setSaving(true);
     if(editNote){
       const {error} = await supabase.from('notes').update({
@@ -528,12 +530,14 @@ export default function App() {
   };
 
   const handleDelete = async(id)=>{
+    if(!supabase)return;
     const {error} = await supabase.from('notes').delete().eq('id',id);
     if(error) showToast('Silme hatası',false);
     else showToast('Not silindi');
   };
 
   const handlePin = async(note)=>{
+    if(!supabase)return;
     await supabase.from('notes').update({pinned:!note.pinned}).eq('id',note.id);
   };
 
@@ -552,6 +556,40 @@ export default function App() {
     });
 
   // ── Render ──────────────────────────────────────────────────────────────────
+  if(!supabaseConfigured||!supabase){
+    return (
+      <div style={{
+        minHeight:'100vh',background:'#0a0a1e',
+        fontFamily:"'DM Sans','Segoe UI',sans-serif",
+        color:'#edeaf8',display:'flex',alignItems:'center',justifyContent:'center',
+        padding:24,textAlign:'center',
+      }}>
+        <div style={{maxWidth:420,lineHeight:1.7}}>
+          <div style={{fontSize:42,marginBottom:12}}>⚙️</div>
+          <div style={{fontFamily:"'Fraunces',serif",fontSize:22,fontWeight:700,marginBottom:10}}>
+            Supabase bağlantı bilgisi yok
+          </div>
+          <p style={{fontSize:14,color:'#8887a8',marginBottom:18}}>
+            Netlify{' '}
+            <b style={{color:'#b0afcc'}}>Environment variables</b> bölümüne şunları ekleyin
+            (isimler tam olarak böyle olmalı):
+          </p>
+          <div style={{
+            background:'#12122a',border:'1px solid #2a2a4a',borderRadius:12,
+            padding:'14px 16px',textAlign:'left',fontFamily:'monospace',fontSize:12,color:'#8ab4f8',
+          }}>
+            REACT_APP_SUPABASE_URL<br />
+            REACT_APP_SUPABASE_ANON_KEY
+          </div>
+          <p style={{fontSize:13,color:'#6665a0',marginTop:18}}>
+            Kaydettikten sonra Deploys → <b style={{color:'#b0afcc'}}>Trigger deploy</b>
+            {' '}(Clear cache ile) çalıştırın — değişkenler <b>sadece yeni build</b> sırasında uygulanır.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if(!user) return <UserSetup onDone={setUser}/>;
 
   return (
